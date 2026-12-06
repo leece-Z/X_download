@@ -111,8 +111,10 @@ object TweetResolver {
                     val variants = m.optJSONObject("video_info")?.optJSONArray("variants")
                     val u = bestVariant(variants)
                     if (!u.isNullOrBlank()) {
+                        // animated_gif 必须保留 gif 语义，否则会被当成普通视频存成 mp4
+                        val kind = if (m.optString("type") == "animated_gif") "gif" else "video"
                         items += MediaItem(
-                            "video", u, mimeFor(u, "video/mp4"),
+                            kind, u, mimeFor(u, "video/mp4"),
                             fileName(screen, id, items.size, u, "mp4"),
                             thumbUrl = m.optString("thumbnail_image_url")
                                 .ifBlank { m.optString("media_url_https") },
@@ -172,9 +174,16 @@ object TweetResolver {
             val m = arr.optJSONObject(i) ?: continue
             val u = m.optString("url")
             if (u.isBlank()) continue
-            val isImage = m.optString("type") == "image"
+            val type = m.optString("type")
+            val isImage = type == "image"
+            val kind = when {
+                isImage -> "photo"
+                type == "gif" -> "gif"
+                u.contains("/tweet_video/") -> "gif"
+                else -> "video"
+            }
             items += MediaItem(
-                kind = if (isImage) "photo" else "video",
+                kind = kind,
                 url = u,
                 mime = mimeFor(u, if (isImage) "image/jpeg" else "video/mp4"),
                 filename = fileName(screen, id, items.size, u, if (isImage) "jpg" else "mp4"),

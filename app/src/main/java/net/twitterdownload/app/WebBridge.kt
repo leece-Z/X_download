@@ -133,7 +133,8 @@ class WebBridge(private val context: Context) {
                         tweetId = o.optString("tweetId"),
                         group = o.optString("group"),
                         thumbUrl = o.optString("thumbUrl"),
-                        isGif = o.optString("kind") == "gif",
+                        // X 的动图直链固定落在 /tweet_video/ 下，作为 kind 缺失时的兜底判断
+                        isGif = o.optString("kind") == "gif" || url.contains("/tweet_video/"),
                     )
                 }
                 DownloadService.start(context, tasks)

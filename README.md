@@ -37,7 +37,7 @@
 
 ## 下载安装
 
-**安装包位置：仓库内 [`docs/apk/`](docs/apk/X_download-v1.9.3.apk)**
+**安装包位置：仓库内 [`docs/apk/X_download-v1.9.4.apk`](docs/apk/X_download-v1.9.4.apk)**
 （约 87 KB，Android 8.0+，minSdk 26；克隆后同样在 `docs/apk/` 目录下）
 
 > 该包使用仓库内的**演示签名**（`CN=X_download Demo`）构建，仅供试用。长期分发请用自己的 keystore 重新签名：

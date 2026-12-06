@@ -131,7 +131,10 @@ class DownloadService : Service() {
         val key = TaskStore.keyFor(task.url)
         val existing = TaskStore.get(key)
 
-        if (existing != null && existing.state == "done") {
+        // GIF 任务若历史记录里存的是 mp4，则不算完成，需要重新转码
+        val gifNeedsRedo = (task.isGif || task.url.contains("/tweet_video/")) &&
+            existing?.mime != "image/gif"
+        if (existing != null && existing.state == "done" && !gifNeedsRedo) {
             finished.incrementAndGet()
             WebBridge.emit("task", payload(existing, "done").put("skipped", true))
             updateProgressNotification()
@@ -275,6 +278,15 @@ class DownloadService : Service() {
 
     /** GIF 专用：mp4 先落缓存（支持 Range 续传），再转码写入 MediaStore 的 .gif 条目。 */
     private fun downloadGif(task: DownloadTask, rec: TaskRecord) {
+        // 旧记录可能是 mp4，先清掉再重新生成
+        if (rec.uri.isNotBlank() && rec.mime != "image/gif") {
+            MediaSink.deleteMedia(this, rec.uri)
+            rec.uri = ""
+            rec.bytes = 0L
+            rec.total = 0L
+            TaskStore.upsert(rec)
+        }
+
         val tempDir = File(cacheDir, "gif_tmp").apply { mkdirs() }
         val temp = File(tempDir, "${rec.key}.mp4")
 
@@ -339,6 +351,7 @@ class DownloadService : Service() {
             handle.abort()
             throw e
         } catch (e: Exception) {
+            android.util.Log.w("GifTranscode", "transcode failed: ${e.javaClass.simpleName} ${e.message}")
             handle.abort()
             // 转码失败兜底：保留原始 mp4，至少让用户拿到文件
             fallbackToMp4(rec, temp, gifName)

@@ -30,15 +30,26 @@ object GifTranscoder {
         try {
             retriever.setDataSource(video.absolutePath)
 
-            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            var width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                 ?.toIntOrNull() ?: 0
-            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            var height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                 ?.toIntOrNull() ?: 0
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toIntOrNull() ?: 0
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
 
+            // 部分容器缺少宽高元数据，用首帧探测兜底
+            if (width <= 0 || height <= 0) {
+                val probe = runCatching {
+                    retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST)
+                }.getOrNull()
+                if (probe != null) {
+                    width = probe.width
+                    height = probe.height
+                    probe.recycle()
+                }
+            }
             if (width <= 0 || height <= 0) throw IllegalStateException("无法读取视频尺寸")
 
             val rotated = rotation == 90 || rotation == 270
@@ -116,19 +127,29 @@ object GifTranscoder {
         height: Int,
     ): Bitmap? {
         val timeUs = index.toLong() * 1_000_000L / fps
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+
+        // 先试系统缩放接口，不支持时退回原始帧 + 手动缩放
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val scaled = runCatching {
                 retriever.getScaledFrameAtTime(
                     timeUs,
                     MediaMetadataRetriever.OPTION_CLOSEST,
                     width,
                     height,
                 )
-            } else {
-                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                    ?.let { Bitmap.createScaledBitmap(it, width, height, true) }
-            }
-        }.getOrNull()
+            }.getOrNull()
+            if (scaled != null) return scaled
+        }
+
+        val raw = runCatching {
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        }.getOrNull() ?: return null
+
+        return runCatching {
+            val scaled = Bitmap.createScaledBitmap(raw, width, height, true)
+            if (scaled !== raw) raw.recycle()
+            scaled
+        }.getOrDefault(raw)
     }
 
     private fun collectSamples(bitmap: Bitmap, target: IntArray, start: Int): Int {

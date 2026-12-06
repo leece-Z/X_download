@@ -22,8 +22,8 @@ android {
         applicationId = "net.twitterdownload.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.9.3"
+        versionCode = 17
+        versionName = "1.9.4"
     }
 
     signingConfigs {
