@@ -20,6 +20,7 @@ data class TaskRecord(
     val tweetId: String,
     val group: String,
     val thumbUrl: String,
+    val isGif: Boolean,
     var state: String,
     var bytes: Long,
     var total: Long,
@@ -105,6 +106,7 @@ object TaskStore {
                     tweetId = o.optString("tweetId"),
                     group = o.optString("group"),
                     thumbUrl = o.optString("thumbUrl"),
+                    isGif = o.optBoolean("isGif"),
                     state = o.optString("state").ifBlank { "pending" },
                     bytes = o.optLong("bytes", 0L),
                     total = o.optLong("total", 0L),
@@ -129,6 +131,7 @@ object TaskStore {
                     put("tweetId", r.tweetId)
                     put("group", r.group)
                     put("thumbUrl", r.thumbUrl)
+                    put("isGif", r.isGif)
                     put("state", r.state)
                     put("bytes", r.bytes)
                     put("total", r.total)

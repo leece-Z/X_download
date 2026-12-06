@@ -29,4 +29,6 @@ data class DownloadTask(
     val tweetId: String,
     val group: String,
     val thumbUrl: String = "",
+    /** X 的 animated_gif 源文件是无音轨 mp4，需要本地转码成真正的 GIF */
+    val isGif: Boolean = false,
 )

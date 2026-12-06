@@ -449,6 +449,7 @@ function collectSelected() {
         url: item.url,
         filename: item.filename,
         mime: item.mime,
+        kind: item.kind,
         tweetId: tweet.tweetId,
         group: '@' + (tweet.author || 'unknown')
       });

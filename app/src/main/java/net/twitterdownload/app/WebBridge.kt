@@ -133,6 +133,7 @@ class WebBridge(private val context: Context) {
                         tweetId = o.optString("tweetId"),
                         group = o.optString("group"),
                         thumbUrl = o.optString("thumbUrl"),
+                        isGif = o.optString("kind") == "gif",
                     )
                 }
                 DownloadService.start(context, tasks)
@@ -271,7 +272,9 @@ class WebBridge(private val context: Context) {
         if (failed.isEmpty()) return 0
         DownloadService.start(
             context,
-            failed.map { DownloadTask(it.url, it.filename, it.mime, it.tweetId, it.group) },
+            failed.map {
+                DownloadTask(it.url, it.filename, it.mime, it.tweetId, it.group, it.thumbUrl, it.isGif)
+            },
         )
         return failed.size
     }
@@ -284,7 +287,17 @@ class WebBridge(private val context: Context) {
         if (record.url.isBlank()) return false
         DownloadService.start(
             context,
-            listOf(DownloadTask(record.url, record.filename, record.mime, record.tweetId, record.group)),
+            listOf(
+                DownloadTask(
+                    record.url,
+                    record.filename,
+                    record.mime,
+                    record.tweetId,
+                    record.group,
+                    record.thumbUrl,
+                    record.isGif,
+                ),
+            ),
         )
         return true
     }

@@ -12,9 +12,13 @@ import android.os.IBinder
 import net.twitterdownload.app.R
 import net.twitterdownload.app.WebBridge
 import net.twitterdownload.app.core.DownloadTask
+import net.twitterdownload.app.core.GifTranscoder
 import net.twitterdownload.app.core.Http
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.SocketTimeoutException
@@ -142,6 +146,7 @@ class DownloadService : Service() {
             tweetId = task.tweetId,
             group = task.group,
             thumbUrl = task.thumbUrl,
+            isGif = task.isGif,
             state = "pending",
             bytes = 0L,
             total = 0L,
@@ -161,33 +166,39 @@ class DownloadService : Service() {
         try {
             if (cancelled) throw CancellationException("已取消")
 
-            if (!isHls) {
-                handle = resumeIfPossible(task, rec)
-            }
-
-            if (handle == null) {
-                if (rec.uri.isNotBlank()) {
-                    MediaSink.deleteMedia(this, rec.uri)
-                    rec.uri = ""
-                    rec.bytes = 0L
-                    rec.total = 0L
+            if ((task.isGif || rec.isGif) && !isHls) {
+                // X 的 animated_gif 源文件是无音轨 mp4，先下到缓存再本地转码成 .gif
+                downloadGif(task, rec)
+            } else {
+                if (!isHls) {
+                    handle = resumeIfPossible(task, rec)
                 }
-                val name = if (isHls && rec.filename.endsWith(".m3u8", true)) {
-                    rec.filename.dropLast(5) + ".ts"
-                } else {
-                    rec.filename
-                }
-                val mime = if (isHls) "video/mp2t" else task.mime
-                val dir = mediaDir(if (isHls) "video/mp4" else task.mime)
-                val fresh = MediaSink.create(this, name, mime, dir)
-                rec.filename = name
-                rec.uri = fresh.uriString
-                TaskStore.upsert(rec)
-                handle = fresh
-                if (isHls) downloadHls(task, fresh, rec) else downloadDirect(task, fresh, rec)
-            }
 
-            handle.commit()
+                if (handle == null) {
+                    if (rec.uri.isNotBlank()) {
+                        MediaSink.deleteMedia(this, rec.uri)
+                        rec.uri = ""
+                        rec.bytes = 0L
+                        rec.total = 0L
+                    }
+                    val name = if (isHls && rec.filename.endsWith(".m3u8", true)) {
+                        rec.filename.dropLast(5) + ".ts"
+                    } else {
+                        rec.filename
+                    }
+                    val mime = if (isHls) "video/mp2t" else task.mime
+                    val dir = mediaDir(if (isHls) "video/mp4" else task.mime)
+                    val fresh = MediaSink.create(this, name, mime, dir)
+                    rec.filename = name
+                    rec.uri = fresh.uriString
+                    TaskStore.upsert(rec)
+                    handle = fresh
+                    if (isHls) downloadHls(task, fresh, rec) else downloadDirect(task, fresh, rec)
+                }
+
+                val ready = handle ?: throw IllegalStateException("输出目标创建失败")
+                ready.commit()
+            }
             rec.state = "done"
             rec.error = ""
             if (rec.total <= 0) rec.total = rec.bytes
@@ -260,6 +271,109 @@ class DownloadService : Service() {
         } finally {
             runCatching { conn.disconnect() }
         }
+    }
+
+    /** GIF 专用：mp4 先落缓存（支持 Range 续传），再转码写入 MediaStore 的 .gif 条目。 */
+    private fun downloadGif(task: DownloadTask, rec: TaskRecord) {
+        val tempDir = File(cacheDir, "gif_tmp").apply { mkdirs() }
+        val temp = File(tempDir, "${rec.key}.mp4")
+
+        var existing = if (temp.exists()) temp.length() else 0L
+        if (existing > 0 && rec.bytes != existing) rec.bytes = existing
+        var restarted = false
+
+        while (true) {
+            val headers = mutableMapOf("Referer" to "https://x.com/", "Accept" to "*/*")
+            if (existing > 0) headers["Range"] = "bytes=$existing-"
+            val (conn, input) = Http.stream(task.url, headers, 30_000)
+            val code = conn.responseCode
+
+            if (existing > 0 && code != 206 && !restarted) {
+                runCatching { input.close() }
+                runCatching { conn.disconnect() }
+                temp.delete()
+                existing = 0
+                rec.bytes = 0
+                restarted = true
+                continue
+            }
+            if (code !in 200..299) {
+                runCatching { input.close() }
+                runCatching { conn.disconnect() }
+                throw IOException("HTTP $code")
+            }
+
+            val length = conn.contentLengthLong
+            if (length > 0) rec.total = existing + length
+            try {
+                FileOutputStream(temp, existing > 0).use { out ->
+                    copyToSink(input, out, task, rec)
+                }
+            } finally {
+                runCatching { input.close() }
+                runCatching { conn.disconnect() }
+            }
+            break
+        }
+
+        if (cancelled) throw CancellationException("已取消")
+        if (!temp.exists() || temp.length() <= 0) throw IllegalStateException("临时视频为空")
+
+        val gifName = gifFileName(task.filename)
+        val handle = MediaSink.create(this, gifName, "image/gif", mediaDir("image/jpeg"))
+        rec.filename = gifName
+        rec.mime = "image/gif"
+        rec.uri = handle.uriString
+        TaskStore.upsert(rec)
+
+        try {
+            val written = GifTranscoder.transcode(
+                video = temp,
+                output = handle.output,
+                isCancelled = { cancelled },
+            )
+            rec.bytes = written
+            rec.total = written
+            handle.commit()
+        } catch (e: CancellationException) {
+            handle.abort()
+            throw e
+        } catch (e: Exception) {
+            handle.abort()
+            // 转码失败兜底：保留原始 mp4，至少让用户拿到文件
+            fallbackToMp4(rec, temp, gifName)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** GIF 转码失败时，把已下载的 mp4 存到视频目录。 */
+    private fun fallbackToMp4(rec: TaskRecord, temp: File, gifName: String) {
+        if (!temp.exists() || temp.length() <= 0) return
+        val mp4Name = gifName.substringBeforeLast('.') + ".mp4"
+        val fallback = runCatching {
+            MediaSink.create(this, mp4Name, "video/mp4", mediaDir("video/mp4"))
+        }.getOrNull() ?: return
+
+        try {
+            temp.inputStream().use { input ->
+                input.copyTo(fallback.output, 64 * 1024)
+            }
+            fallback.commit()
+            rec.filename = mp4Name
+            rec.mime = "video/mp4"
+            rec.uri = fallback.uriString
+            rec.bytes = temp.length()
+            rec.total = rec.bytes
+            TaskStore.upsert(rec)
+        } catch (e: Exception) {
+            fallback.abort()
+        }
+    }
+
+    private fun gifFileName(name: String): String {
+        val base = name.substringBeforeLast('.', name)
+        return if (base.endsWith(".gif", true)) base else "$base.gif"
     }
 
     private fun copyToSink(input: InputStream, output: OutputStream, task: DownloadTask, rec: TaskRecord) {
