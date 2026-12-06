@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+
+# Local config
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing / secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Build outputs
+*.apk
+*.aab
+# 但保留随仓库分发的安装包
+!docs/apk/
+!docs/apk/*.apk
+captures/
+*.hprof
+
+# Native
+.externalNativeBuild/
+.cxx/

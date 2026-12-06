@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>X_download</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">↓</div>
+    <div>
+      <h1>X_download</h1>
+      <p class="sub">粘贴链接 · 勾选媒体 · 下载</p>
+    </div>
+  </div>
+  <button class="icon-btn" id="btnSettings" title="设置">⚙</button>
+</header>
+
+<main>
+  <!-- 解析 -->
+  <section class="panel active" id="panel-parse">
+    <div id="resultArea"></div>
+    <div id="emptyParse" class="empty">粘贴链接后点「解析」，先列出全部图片与视频，再勾选下载</div>
+  </section>
+
+  <!-- 下载列表 -->
+  <section class="panel" id="panel-tasks">
+    <div class="field">
+      <div class="progress-head">
+        <span>下载记录</span>
+        <span id="taskSummary">—</span>
+      </div>
+      <p class="hint">点缩略图预览 · 长按定位文件夹 · 点右下角圆圈选择</p>
+      <p class="hint warn hidden" id="permHint">未检测到「照片和视频」权限：缩略图与预览可能不可用。如已授权可忽略此提示，否则请到系统设置中开启。</p>
+      <div class="task-list" id="historyList">
+        <div class="empty">还没有下载记录</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="panel" id="panel-settings">
+    <div class="field">
+      <label class="label">图片保存目录</label>
+      <input id="inputPicturesDir" type="text" placeholder="Download/Twitter_download/pictures" />
+      <label class="label">视频保存目录</label>
+      <input id="inputMoviesDir" type="text" placeholder="Download/Twitter_download/movies" />
+      <p class="hint">相对手机存储根目录。Android 10+ 写入 Download 集合，文件管理器可直接看到。</p>
+      <button class="btn primary" id="btnSaveSettings">保存</button>
+      <p class="hint" id="versionText"></p>
+    </div>
+  </section>
+
+</main>
+
+<!-- 底部固定区：输入框 → 操作按钮 → 选择条 → 页签 -->
+<div class="dock" id="dock">
+  <div id="dockParse">
+    <div class="input-wrap">
+      <textarea id="inputLinks" rows="3" placeholder="粘贴一条或多条推文链接（每行一条）&#10;支持 x.com / twitter.com / t.co 短链 / 纯推文 ID"></textarea>
+    </div>
+
+    <div class="toolbar three">
+      <button class="btn ghost" id="btnClear">清空</button>
+      <button class="btn primary" id="btnResolve">解析</button>
+      <button class="btn ghost" id="btnPaste">粘贴</button>
+    </div>
+
+    <div class="select-bar inline" id="selectBar">
+      <label class="check-label">
+        <input type="checkbox" id="checkAll" checked />
+        <span>全选</span>
+      </label>
+      <span class="count" id="selectedCount">0 项</span>
+      <button class="btn primary compact" id="btnDownloadSelected">下载所选</button>
+    </div>
+  </div>
+
+  <div id="dockTasks" class="hidden">
+    <div class="select-bar inline">
+      <label class="check-label">
+        <input type="checkbox" id="checkAllTasks" />
+        <span>全选</span>
+      </label>
+      <span class="count" id="taskSelectedCount">0 项</span>
+      <button class="btn ghost compact" id="btnDeleteTasks">删除</button>
+    </div>
+    <div class="toolbar three">
+      <button class="btn ghost" id="btnRetryFailed">重试失败</button>
+      <button class="btn ghost" id="btnClearDone">清空已完成</button>
+      <button class="btn ghost hidden" id="btnRefreshTasks">刷新</button>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="parse">解析</button>
+    <button class="tab" data-tab="tasks">下载列表</button>
+  </nav>
+</div>
+
+<!-- 通用弹窗 -->
+<div class="modal" id="modal">
+  <div class="modal-card">
+    <h2 id="modalTitle"></h2>
+    <p id="modalBody"></p>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
