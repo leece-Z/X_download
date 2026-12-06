@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>gif-extract</title></head>
+<body>
+<video id="v" muted playsinline preload="auto"></video>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var src = q.get('src');
+  var maxWidth = parseInt(q.get('mw') || '480', 10);
+  var fps = parseInt(q.get('fps') || '12', 10);
+  var maxFrames = parseInt(q.get('max') || '200', 10);
+
+  var v = document.getElementById('v');
+  var c = document.getElementById('c');
+  var ctx = c.getContext('2d');
+
+  function post(name, a, b) {
+    try { window.AndroidBridge[name](String(a), String(b)); } catch (e) { /* ignore */ }
+  }
+
+  v.addEventListener('error', function () {
+    post('error', 'video error ' + (v.error && v.error.code), '');
+  });
+
+  v.addEventListener('loadedmetadata', function () {
+    var vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) { post('error', 'no video size', ''); return; }
+
+    var scale = Math.min(1, maxWidth / vw);
+    var w = Math.max(2, Math.round(vw * scale));
+    var h = Math.max(2, Math.round(vh * scale));
+    if (w % 2) w -= 1;
+    if (h % 2) h -= 1;
+    c.width = w; c.height = h;
+    post('size', w, h);
+
+    var dur = v.duration || 0;
+    var total = Math.max(1, Math.min(Math.floor(dur * fps), maxFrames));
+    var i = 0;
+    function next() {
+      if (i >= total) { post('done', total, ''); return; }
+      var t = i / fps;
+      var onSeeked = function () {
+        v.removeEventListener('seeked', onSeeked);
+        try {
+          ctx.drawImage(v, 0, 0, w, h);
+          post('frame', i, c.toDataURL('image/jpeg', 0.88));
+        } catch (e) {
+          post('error', String(e), '');
+          return;
+        }
+        i += 1;
+        setTimeout(next, 0);
+      };
+      v.addEventListener('seeked', onSeeked);
+      v.currentTime = Math.min(t, Math.max(0, dur - 0.02));
+    }
+    next();
+  });
+
+  v.src = src;
+  v.load();
+})();
+</script>
+</body>
+</html>

@@ -56,6 +56,7 @@ class DownloadService : Service() {
                             put("tweetId", t.tweetId)
                             put("group", t.group)
                             put("thumbUrl", t.thumbUrl)
+                            put("isGif", t.isGif)
                         },
                     )
                 }
@@ -169,6 +170,10 @@ class DownloadService : Service() {
         try {
             if (cancelled) throw CancellationException("已取消")
 
+            android.util.Log.i(
+                "XDownload",
+                "runTask isGif=${task.isGif} recIsGif=${rec.isGif} hls=$isHls url=${task.url}",
+            )
             if ((task.isGif || rec.isGif) && !isHls) {
                 // X 的 animated_gif 源文件是无音轨 mp4，先下到缓存再本地转码成 .gif
                 downloadGif(task, rec)
@@ -203,7 +208,7 @@ class DownloadService : Service() {
                 ready.commit()
             }
             rec.state = "done"
-            rec.error = ""
+            // 保留 downloadGif 写入的提示（如转码失败回退成 MP4）
             if (rec.total <= 0) rec.total = rec.bytes
             rec.updatedAt = System.currentTimeMillis()
             TaskStore.upsert(rec)
@@ -338,14 +343,21 @@ class DownloadService : Service() {
         rec.uri = handle.uriString
         TaskStore.upsert(rec)
 
+        var engine = "unknown"
+        var note = ""
         try {
             val written = GifTranscoder.transcode(
                 video = temp,
                 output = handle.output,
+                context = this,
                 isCancelled = { cancelled },
+                onEngine = { engine = it },
+                onNote = { note = it },
             )
             rec.bytes = written
             rec.total = written
+            // 记录实际解码引擎（及首选失败原因），便于定位颜色/性能问题
+            rec.error = "转码引擎：$engine" + if (note.isNotBlank()) " · $note" else ""
             handle.commit()
         } catch (e: CancellationException) {
             handle.abort()
@@ -378,6 +390,7 @@ class DownloadService : Service() {
             rec.uri = fallback.uriString
             rec.bytes = temp.length()
             rec.total = rec.bytes
+            rec.error = "GIF 转码失败，已保存为 MP4"
             TaskStore.upsert(rec)
         } catch (e: Exception) {
             fallback.abort()
@@ -573,6 +586,7 @@ class DownloadService : Service() {
                     tweetId = o.optString("tweetId"),
                     group = o.optString("group"),
                     thumbUrl = o.optString("thumbUrl"),
+                    isGif = o.optBoolean("isGif"),
                 )
             }
         }.getOrElse { emptyList() }

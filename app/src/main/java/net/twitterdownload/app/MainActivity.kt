@@ -24,6 +24,9 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var pendingSharedText: String? = null
 
+    /** WebView 页面是否已加载完成（决定分享文本能否注入） */
+    private var pageReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -43,11 +46,9 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    pendingSharedText?.let { text ->
-                        pendingSharedText = null
-                        val js = "window.__native && window.__native.setInput(${JSONObject.quote(text)});"
-                        view?.evaluateJavascript(js, null)
-                    }
+                    // 页面就绪后才能安全注入分享文本（冷启动时此前会丢失）
+                    pageReady = true
+                    flushSharedText()
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -112,11 +113,16 @@ class MainActivity : Activity() {
         if (text.isEmpty()) return
         // 分享内容常带描述文字，交给前端按链接规则处理
         pendingSharedText = text
-        if (::webView.isInitialized) {
-            pendingSharedText = null
-            val js = "window.__native && window.__native.setInput(${JSONObject.quote(text)});"
-            webView.post { webView.evaluateJavascript(js, null) }
-        }
+        flushSharedText()
+    }
+
+    /** 页面就绪后才注入，避免冷启动时 JS 尚未加载导致文本丢失。 */
+    private fun flushSharedText() {
+        val text = pendingSharedText ?: return
+        if (!pageReady || !::webView.isInitialized) return
+        pendingSharedText = null
+        val js = "window.__native && window.__native.setInput(${JSONObject.quote(text)});"
+        webView.post { runCatching { webView.evaluateJavascript(js, null) } }
     }
 
     private fun requestRuntimePermissions() {

@@ -117,9 +117,8 @@ class GifEncoder(
             }
 
             emit(prefix)
-            dict[key] = nextCode
-            nextCode++
-
+            // 码长增长必须用「添加前」的 nextCode 判断（giflib 语义）：
+            // 先写出当前码，再决定下一个码是否用更长的码长，否则编码器会比解码器早一位，整段错位。
             if (nextCode > (1 shl codeSize) - 1) {
                 if (codeSize < 12) {
                     codeSize++
@@ -128,8 +127,12 @@ class GifEncoder(
                     dict.clear()
                     codeSize = 9
                     nextCode = endCode + 1
+                    prefix = k
+                    continue
                 }
             }
+            dict[key] = nextCode
+            nextCode++
             prefix = k
         }
 

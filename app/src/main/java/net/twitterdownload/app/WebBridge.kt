@@ -126,6 +126,11 @@ class WebBridge(private val context: Context) {
                     val o = arr.optJSONObject(i) ?: continue
                     val url = o.optString("url")
                     if (url.isBlank()) continue
+                    val kind = o.optString("kind")
+                    android.util.Log.i(
+                        "XDownload",
+                        "download item kind=$kind gifByUrl=${url.contains("/tweet_video/")} url=$url",
+                    )
                     tasks += DownloadTask(
                         url = url,
                         filename = o.optString("filename").ifBlank { "media_$i" },
@@ -134,7 +139,7 @@ class WebBridge(private val context: Context) {
                         group = o.optString("group"),
                         thumbUrl = o.optString("thumbUrl"),
                         // X 的动图直链固定落在 /tweet_video/ 下，作为 kind 缺失时的兜底判断
-                        isGif = o.optString("kind") == "gif" || url.contains("/tweet_video/"),
+                        isGif = kind == "gif" || url.contains("/tweet_video/"),
                     )
                 }
                 DownloadService.start(context, tasks)
@@ -396,7 +401,7 @@ class WebBridge(private val context: Context) {
     fun getSettings(): String = JSONObject().apply {
         put("picturesDir", prefs.getString("picturesDir", MediaSink.DEFAULT_PICTURES_DIR).orEmpty().trimEnd('/'))
         put("moviesDir", prefs.getString("moviesDir", MediaSink.DEFAULT_MOVIES_DIR).orEmpty().trimEnd('/'))
-        put("version", "1.9.1")
+        put("version", BuildConfig.VERSION_NAME)
     }.toString()
 
     @JavascriptInterface

@@ -22,8 +22,8 @@ android {
         applicationId = "net.twitterdownload.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.9.4"
+        versionCode = 30
+        versionName = "1.10.7"
     }
 
     signingConfigs {
@@ -65,6 +65,11 @@ android {
         checkReleaseBuilds = false
         abortOnError = true
     }
+
+    buildFeatures {
+        // 设置页版本号直接读 BuildConfig，避免与 versionName 不一致
+        buildConfig = true
+    }
 }
 
 kotlin {
@@ -75,4 +80,6 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlin.stdlib)
+    // 纯 Java H.264 解码：设备无系统解码器 / MediaExtractor 不认容器时用于把 GIF 源转成 .gif
+    implementation("org.jcodec:jcodec:0.2.5")
 }

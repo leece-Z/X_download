@@ -488,12 +488,12 @@ $('btnDownloadSelected').addEventListener('click', async () => {
       if (choice !== 'ok') return;
 
       if (allDup) {
-        // 删除旧记录（保留文件），使任务重新下载
+        // 重新下载：连旧文件一起删掉，避免生成 "xxx (1).gif" 副本
         const tasks = JSON.parse((window.Native.getTasks && window.Native.getTasks()) || '[]');
         const dupUrls = new Set(dup.map((d) => d.url));
         const keys = tasks.filter((t) => dupUrls.has(t.url)).map((t) => t.key);
         if (keys.length && window.Native.deleteTasks) {
-          window.Native.deleteTasks(JSON.stringify(keys), false);
+          window.Native.deleteTasks(JSON.stringify(keys), true);
         }
       } else {
         items = items.filter((i) => !doneSet.has(i.url));
@@ -598,6 +598,14 @@ function renderTasks() {
   } catch (e) {
     $('btnRefreshTasks').classList.remove('hidden');
     return;
+  }
+
+  // 显示最近一次 GIF 转码实际使用的解码引擎，便于排查颜色问题
+  const engineEl = $('engineHint');
+  if (engineEl) {
+    const hit = list.find((t) => (t.error || '').indexOf('转码引擎') >= 0);
+    engineEl.textContent = hit ? hit.error : '';
+    engineEl.classList.toggle('hidden', !hit);
   }
 
   state.tasks = list;
@@ -744,7 +752,7 @@ function bindRowEvents(row, task) {
   if (dot) {
     dot.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (task.state === 'done') return;
+      if (task.state === 'done' && !task.error) return;
       showTaskStatus(task);
     });
   }
@@ -798,16 +806,19 @@ function bindRowEvents(row, task) {
 async function showTaskStatus(task) {
   const failed = task.state === 'failed';
   const cancelled = task.state === 'cancelled';
+  const done = task.state === 'done';
   const detail = failed
     ? (task.error || '未知错误')
-    : (cancelled ? '该任务已取消，已下载的部分会保留。' : '任务正在进行中。');
+    : (cancelled
+      ? '该任务已取消，已下载的部分会保留。'
+      : (done ? (task.error || '文件已保存。') : '任务正在进行中。'));
 
   const choice = await modal({
-    title: failed ? '下载失败' : (cancelled ? '已取消' : '下载中'),
-    body: detail + '\n\n是否重试该任务？',
+    title: failed ? '下载失败' : (cancelled ? '已取消' : (done ? '下载完成' : '下载中')),
+    body: detail + '\n\n是否重新处理该任务？',
     actions: [
-      { label: '重试', value: 'retry', primary: true },
-      { label: '取消', value: 'cancel', safe: true }
+      { label: done ? '重新下载' : '重试', value: 'retry', primary: true },
+      { label: '关闭', value: 'cancel', safe: true }
     ]
   });
   if (choice !== 'retry') return;

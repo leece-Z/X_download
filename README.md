@@ -31,14 +31,14 @@
 |---|---|---|---|
 | 图片 | `photo` | JPG / PNG / WebP | 取原图直链；多图推文逐张解析 |
 | 视频 | `video` | MP4（H.264/AVC） | 自动选择最高码率变体（720p / 1080p 等） |
-| GIF | `animated_gif` | **GIF**（本地转码） | X 源文件是无音轨 mp4，App 抽帧后重编码为 256 色 GIF（≤480px、12fps、≤200 帧）；转码失败自动回退保存 mp4 |
+| GIF | `animated_gif` | **GIF**（本地转码） | X 源文件是无音轨 mp4，App 抽帧后重编码为 256 色 GIF（≤480px、12fps、≤200 帧）。取帧顺序：WebView(Chromium) → MediaCodec → jcodec；全部失败回退保存 mp4 |
 | HLS 流 | `m3u8` 变体 | MP4（TS 拼接） | 仅在没有 mp4 变体时兜底，不做转封装 |
 | 不支持 | 直播 / 受保护账号 / 需登录内容 / 长文与投票 | — | 只处理公开可访问的图片与视频 |
 
 ## 下载安装
 
-**安装包位置：仓库内 [`docs/apk/X_download-v1.9.4.apk`](docs/apk/X_download-v1.9.4.apk)**
-（约 87 KB，Android 8.0+，minSdk 26；克隆后同样在 `docs/apk/` 目录下）
+**安装包位置：[`docs/apk/`](docs/apk)（目录内 `X_download-v1.10.7.apk`，约 116 KB，Android 8.0+）**
+（克隆后同样在 `docs/apk/` 目录下）
 
 > 该包使用仓库内的**演示签名**（`CN=X_download Demo`）构建，仅供试用。长期分发请用自己的 keystore 重新签名：
 >
@@ -125,9 +125,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 2. 免密钥的账号时间线接口最多返回最近约 20 条且不稳定，因此**未提供账号批量功能**，批量请直接粘贴多条链接。
 3. `m3u8` 采用 TS 直拼，不做转封装，且不支持断点续传。
 4. GIF 为本地重编码：颜色量化到 256 色、无透明通道、按 12fps 重采样，体积可能大于原 mp4；转码失败会回退保存为 mp4。
-4. 媒体直链带时效参数（`?tag=`），过期后重试会返回 403，需重新解析。
-5. 缩略图依赖媒体读取权限（Android 13+ 为 `READ_MEDIA_IMAGES/VIDEO`），未授权时显示占位。
-6. 下载并发固定为 3，大量任务时可能触发 CDN 限速。
+5. GIF 转码较慢（7 秒视频约 30~60 秒，取决于设备），请在 App 前台完成；在后台可能被系统降频或中断。
+6. 媒体直链带时效参数（`?tag=`），过期后重试会返回 403，需重新解析。
+7. 缩略图依赖媒体读取权限（Android 13+ 为 `READ_MEDIA_IMAGES/VIDEO`），未授权时显示占位。
+8. 下载并发固定为 3，大量任务时可能触发 CDN 限速。
 
 ## 免责声明
 
